@@ -1,6 +1,6 @@
 [project]
 name = "eds-pseudo"
-version = "0.4.0"
+version = "1.0.0b1"
 description = "EDS-Pseudo is a hybrid model for detecting personally identifying entities in clinical reports"
 readme = "README.md"
 requires-python = ">=3.10"

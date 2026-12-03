@@ -50,7 +50,7 @@ def test_dependency_package_contains_loader_without_architecture(tmp_path):
             for line in metadata.splitlines()
             if line.startswith("Requires-Dist: ")
         }
-        assert Requirement("eds-pseudo>=1,<2") in requirements
+        assert Requirement("eds-pseudo>=1.0.0b1,<2") in requirements
         readme = metadata[metadata.index("\n\n") + 2 :]
         assert readme.startswith("---\nlicense: bsd-3-clause\nmodel-index:\n")
         assert "name: Token Scores / NOM / F1" in readme

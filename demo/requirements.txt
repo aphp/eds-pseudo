@@ -1,5 +1,5 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch
-eds-pseudo[data]>=1,<2
+eds-pseudo[data]>=1.0.0b1,<2
 streamlit
 babel

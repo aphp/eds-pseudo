@@ -326,7 +326,7 @@ def package(
     root_dir: Path = Path("."),
     dist_dir: Path = Path("dist"),
     distributions: List[str] = ["wheel"],
-    code_dependency: str = "eds-pseudo>=1,<2",
+    code_dependency: str = "eds-pseudo>=1.0.0b1,<2",
     code_check: str = "error",
     publish_index: Optional[str] = None,
     isolation: bool = True,
@@ -339,7 +339,7 @@ def package(
     label_results: List[str] = [],
 ):
     """
-    Package a pipeline so that the package depends on `code_dependency` (`eds-pseudo>=1,<2` by default) instead of
+    Package a pipeline so that the package depends on `code_dependency` (`eds-pseudo>=1.0.0b1,<2` by default) instead of
     holding a copy of the eds_pseudo code.
 
     The README is the model card of the package: we write `card_metadata` as its front matter in place of
