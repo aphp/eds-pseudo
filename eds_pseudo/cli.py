@@ -420,7 +420,9 @@ def package(
                     "Scores of the whole pipeline on internal AP-HP data, which is not distributed. NER strict match "
                     "counts the entities with the same boundaries and label, NER token match counts their tokens, and "
                     "redaction counts the gold tokens (or the documents with all their gold tokens) that the pipeline "
-                    "redacts whatever their predicted label.",
+                    "redacts whatever their predicted label. The [results page]"
+                    "(https://aphp.github.io/eds-pseudo/latest/results/) compares this model with the other models on "
+                    "more AP-HP evaluation sets.",
                     "\n".join(rows),
                     *label_tables,
                 ]

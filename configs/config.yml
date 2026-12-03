@@ -194,7 +194,7 @@ evaluate:
 
 package:
   pipeline: artifacts/model-last
-  name: eds-pseudo-public
+  name: eds-pseudo-public-v2
   version: 2.0.0
   distributions: [sdist]
   metadata:
