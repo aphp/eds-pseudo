@@ -15,7 +15,7 @@ In any case, you will need to modify the
 [configs/config.yml](https://github.com/aphp/eds-pseudo/blob/main/configs/config.yml) file to
 reflect these changes. This configuration already contains the rule-based components of
 the previous section, feel free to add or remove them as you see fit. The [configs/config.yml](https://github.com/aphp/eds-pseudo/blob/main/configs/config.yml) file also contains
-the name of the package model in the `package` section (defaults to `eds-pseudo-public`).
+the name of the package model in the `package` section (defaults to `eds-pseudo-public-v2`).
 
 ## Train
 

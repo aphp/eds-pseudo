@@ -98,7 +98,7 @@ def load_model(use_rule_based=False):
         )
         nlp.add_pipe("eds_pseudo.context")
     else:
-        nlp = edsnlp.load("AP-HP/eds-pseudo-public")
+        nlp = edsnlp.load("AP-HP/eds-pseudo-public-v2")
         nlp.pipes.ner.compute_confidence_score = True
         if "demo_dates_normalizer" not in nlp.pipe_names:
             nlp.add_pipe(
@@ -634,7 +634,7 @@ st.sidebar.markdown(
     "Have a look at the "
     "[project](https://github.com/aphp/eds-pseudo/) for "
     "more information.\n\n"
-    "In particular, the eds-pseudo-public model was trained on fictitious data "
+    "In particular, the eds-pseudo-public-v2 model was trained on fictitious data "
     "and should be tested on your own data before considering using it.\n\n"
     "Since the data is fictitious, the model may produce errors or "
     "inaccuracies on real-world cases. Consider finetuning it on your own data or "
@@ -644,7 +644,7 @@ st.sidebar.markdown(
     "A few links:\n"
     "- [Documentation](https://aphp.github.io/eds-pseudo/)\n"
     "- [GitHub](https://github.com/aphp/eds-pseudo/)\n"
-    "- [Model card](https://huggingface.co/AP-HP/eds-pseudo-public)\n"
+    "- [Model card](https://huggingface.co/AP-HP/eds-pseudo-public-v2)\n"
 )
 # Rule-based vs pretrained switch
 use_rule_based = st.sidebar.checkbox("Use rule-based model", value=False)
