@@ -1,5 +1,6 @@
 vars:
   seed: 42
+  # Synthetic notes, written by `eds-pseudo prepare-data` and read by `eds-pseudo train`
   train: data/prepared/public-train.jsonl
   dev: data/prepared/public-dev.jsonl
   # Labels that the scores count, all but HOPITAL, which we only annotate to show the model what not to redact

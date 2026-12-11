@@ -75,7 +75,7 @@ def package(
     card_metadata
         Front matter of the model card, e.g. its license, tags and gating fields
     results_dir
-        Run folder with the `<evaluation>-metrics.json` files of `eds-pseudo evaluate`, e.g. the archived run of the
+        Run folder with the `<evaluation>-metrics.json` files of `eds-pseudo evaluate`, e.g. the run folder of the
         packaged model
     results
         Evaluations of `results_dir` to report and the name we show for each, e.g. `{"original-test": "AP-HP test

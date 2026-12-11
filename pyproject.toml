@@ -149,9 +149,13 @@ exclude_lines = [
     "Token.set_extension.*",
 ]
 
-[tool.setuptools.packages]
-find = {where = ["."], include = ["eds_pseudo*"]}
+# Unlike setuptools, hatchling writes nothing into the source folder (no eds_pseudo.egg-info) for an editable install
+[tool.hatch.build.targets.wheel]
+packages = ["eds_pseudo"]
+
+[tool.hatch.build.targets.sdist]
+include = ["eds_pseudo", "tests", "README.md", "LICENSE"]
 
 [build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"

@@ -1,27 +1,17 @@
 vars:
-  # We run this config from the root of the AP-HP training project, so its data paths are relative to that root,
-  # and the training job of that project overrides name, seed, output_dir and model_dir (see
-  # docs/reproducibility.md)
-  name: aphp-camembert-aphp-42
+  # runs/ is the folder of the AP-HP training project (see docs/reproducibility.md)
   seed: 42
-  output_dir: artifacts/aphp-camembert-aphp-42
-  model_dir: artifacts/aphp-camembert-aphp-42/model
-  original_train: data/dataset/aphp-clean/train.jsonl
-  original_dev: data/dataset/aphp-clean/dev.jsonl
-  original_test_lt_ordo: data/dataset/ablations/original-test-lt-ordo.jsonl
-  original_test_cr_cons: data/dataset/ablations/original-test-cr-cons.jsonl
-  original_test_cr_image: data/dataset/ablations/original-test-cr-image.jsonl
-  original_test_cr_urge: data/dataset/ablations/original-test-cr-urge.jsonl
-  original_test_pdfbox: data/dataset/ablations/original-test-pdfbox.jsonl
-  original_test_edspdf: data/dataset/ablations/original-test-edspdf.jsonl
-  real_short_test_answer_unseen: data/dataset/ablations/real-short-test-answer-unseen.jsonl
-  original_test: data/dataset/aphp-clean/test.jsonl
-  real_short_train: data/dataset/prepared/real-short-train.jsonl
-  real_short_dev: data/dataset/prepared/real-short-dev.jsonl
-  real_short_test: data/dataset/prepared/real-short-test.jsonl
-  augmented_real_short_train: data/dataset/prepared/augmented-real-short-train.jsonl
-  augmented_public_train: data/dataset/prepared/augmented-public-train.jsonl
-  real_short_population: data/dataset/aphp-short-field/personne_rencontre_question_reponse_statistiques.parquet
+  model_dir: ${vars.output_dir + "/model"}
+  original_train: runs/gold-v1/notes/train.jsonl
+  original_dev: runs/gold-v1/notes/dev.jsonl
+  original_test: runs/gold-v1/notes/test.jsonl
+  real_short_test_answer_unseen: runs/data-v10/prepared/real-short-test-unseen.jsonl
+  real_short_train: runs/data-v10/prepared/real-short-train.jsonl
+  real_short_dev: runs/data-v10/prepared/real-short-dev.jsonl
+  real_short_test: runs/data-v10/prepared/real-short-test.jsonl
+  augmented_real_short_train: runs/data-v10/prepared/augmented-real-short-train.jsonl
+  augmented_public_train: runs/data-v10/prepared/augmented-public-train.jsonl
+  real_short_population: runs/gold-v1/real-short-population.parquet
   # Labels that the scores count, all but HOPITAL, which we only annotate to show the model what not to redact
   scored_labels: [ADRESSE, DATE, DATE_NAISSANCE, IPP, MAIL, NDA, NOM, PRENOM, SECU, TEL, VILLE, ZIP]
   # Labels of Presidio that our labels fall into, for the `coarse` scores of the comparison with Presidio
@@ -64,7 +54,7 @@ nlp:
         kernel_sizes: [3]
         embedding:
           '@factory': eds.transformer
-          model: data/models/camembert-aphp
+          model: runs/camembert-aphp/model
           new_tokens:
             - ['(?:\n\s*)*\n', '⏎']
     merge:
@@ -143,48 +133,6 @@ real_short_dev:
 original_test:
   '@readers': json
   path: ${vars.original_test}
-  converter:
-    '@factory': eds_pseudo.dict2doc
-    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
-
-original_test_lt_ordo:
-  '@readers': json
-  path: ${vars.original_test_lt_ordo}
-  converter:
-    '@factory': eds_pseudo.dict2doc
-    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
-
-original_test_cr_cons:
-  '@readers': json
-  path: ${vars.original_test_cr_cons}
-  converter:
-    '@factory': eds_pseudo.dict2doc
-    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
-
-original_test_cr_image:
-  '@readers': json
-  path: ${vars.original_test_cr_image}
-  converter:
-    '@factory': eds_pseudo.dict2doc
-    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
-
-original_test_cr_urge:
-  '@readers': json
-  path: ${vars.original_test_cr_urge}
-  converter:
-    '@factory': eds_pseudo.dict2doc
-    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
-
-original_test_pdfbox:
-  '@readers': json
-  path: ${vars.original_test_pdfbox}
-  converter:
-    '@factory': eds_pseudo.dict2doc
-    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
-
-original_test_edspdf:
-  '@readers': json
-  path: ${vars.original_test_edspdf}
   converter:
     '@factory': eds_pseudo.dict2doc
     span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
@@ -319,14 +267,7 @@ train:
   optimizer: ${optimizer}
   output_dir: ${vars.output_dir}
   output_model_dir: ${vars.model_dir}
-  project_name: ${vars.name}
-  logger:
-    - rich
-    - json
-    - '@loggers': clearml
-      project_name: ${vars.name}
-      auto_resource_monitoring: false
-      reuse_last_task_id: false
+  logger: [rich, json]
 
 evaluate:
   nlp:
@@ -343,24 +284,6 @@ evaluate:
     real-short-test:
       data: ${real_short_test}
       scorer: ${real_short_test_scorer}
-    test-lt-ordo:
-      data: ${original_test_lt_ordo}
-      scorer: ${final_scorer}
-    test-cr-cons:
-      data: ${original_test_cr_cons}
-      scorer: ${final_scorer}
-    test-cr-image:
-      data: ${original_test_cr_image}
-      scorer: ${final_scorer}
-    test-cr-urge:
-      data: ${original_test_cr_urge}
-      scorer: ${final_scorer}
-    test-pdfbox:
-      data: ${original_test_pdfbox}
-      scorer: ${final_scorer}
-    test-edspdf:
-      data: ${original_test_edspdf}
-      scorer: ${final_scorer}
     real-short-answer-unseen:
       data: ${real_short_test_answer_unseen}
       scorer: ${final_scorer}

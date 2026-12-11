@@ -1,19 +1,16 @@
 vars:
-  # We run this config from the root of the AP-HP training project, so its data paths are relative to that root,
-  # and the training job of that project overrides output_dir, skips training since this config has no train
-  # section, and runs scripts/predict_presidio.py for the presidio section (see docs/reproducibility.md)
-  output_dir: artifacts/presidio-42
-  original_test_lt_ordo: data/dataset/ablations/original-test-lt-ordo.jsonl
-  original_test_cr_cons: data/dataset/ablations/original-test-cr-cons.jsonl
-  original_test_cr_image: data/dataset/ablations/original-test-cr-image.jsonl
-  original_test_cr_urge: data/dataset/ablations/original-test-cr-urge.jsonl
-  original_test_pdfbox: data/dataset/ablations/original-test-pdfbox.jsonl
-  original_test_edspdf: data/dataset/ablations/original-test-edspdf.jsonl
-  real_short_test_answer_unseen: data/dataset/ablations/real-short-test-answer-unseen.jsonl
-  original_test: data/dataset/aphp-clean/test.jsonl
-  real_short_test: data/dataset/prepared/real-short-test.jsonl
-  real_short_population: data/dataset/aphp-short-field/personne_rencontre_question_reponse_statistiques.parquet
-  real_short_dev: data/dataset/prepared/real-short-dev.jsonl
+  # runs/ is the folder of the AP-HP training project (see docs/reproducibility.md)
+  original_test: runs/gold-v1/notes/test.jsonl
+  original_test_lt_ordo: runs/ablations-v1/original-test-lt-ordo.jsonl
+  original_test_cr_cons: runs/ablations-v1/original-test-cr-cons.jsonl
+  original_test_cr_image: runs/ablations-v1/original-test-cr-image.jsonl
+  original_test_cr_urge: runs/ablations-v1/original-test-cr-urge.jsonl
+  original_test_pdfbox: runs/ablations-v1/original-test-pdfbox.jsonl
+  original_test_edspdf: runs/ablations-v1/original-test-edspdf.jsonl
+  real_short_test_answer_unseen: runs/data-v10/prepared/real-short-test-unseen.jsonl
+  real_short_test: runs/data-v10/prepared/real-short-test.jsonl
+  real_short_population: runs/gold-v1/real-short-population.parquet
+  real_short_dev: runs/data-v10/prepared/real-short-dev.jsonl
   # Labels that the scores count, all but HOPITAL, which we only annotate to show the model what not to redact
   scored_labels: [ADRESSE, DATE, DATE_NAISSANCE, IPP, MAIL, NDA, NOM, PRENOM, SECU, TEL, VILLE, ZIP]
   # Labels of Presidio that our labels fall into, for the `coarse` scores of the comparison with Presidio

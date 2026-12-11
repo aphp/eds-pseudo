@@ -245,7 +245,7 @@ body, input {
 }
 
 /* Results tables keep each cell on one line and scroll when too wide, with a vertical line between column groups
-   (e.g. the models of one metric), which make_results_figures.py writes as <colgroup> elements */
+   (e.g. the models of one metric), which the tables give as <colgroup> elements */
 .md-typeset table.dataframe :is(th,td) {
     white-space: nowrap;
 }

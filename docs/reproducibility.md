@@ -28,18 +28,17 @@ eds-pseudo package --config configs/config.yml
 
 ## Results page experiments
 
-The experiments of the [results page](results.md) train and evaluate on AP-HP notes, which are not public, but their
-configs are in `experiments/<name>.yml` so that you can read what we ran. We run them from an AP-HP training
-project that checks out eds-pseudo under `eds-pseudo/`, so their paths are relative to the root of that project:
+The experiments of the [results page](results.md) (`experiments/<name>.yml`) read AP-HP data, which is not public,
+from the `runs` folder of our AP-HP training project, which checks out eds-pseudo under `eds-pseudo/`:
 
 | Path | Content |
 | --- | --- |
-| `data/dataset/aphp-clean` | AP-HP train, dev and test notes |
-| `data/dataset/aphp-short-field` | AP-HP form answers (short fields) |
-| `data/dataset/prepared` | Form answer examples, split by source group |
-| `data/dataset/ablations` | Filtered views of the above, written by `scripts/make_ablation_data.py` |
-| `data/dataset/public` | Synthetic notes written by `eds-pseudo prepare-data --config configs/config.yml` |
-| `data/models/camembert-aphp` | CamemBERT model trained on AP-HP notes |
+| `runs/gold-v1/notes` | AP-HP train, dev and test notes |
+| `runs/gold-v1/real-short.jsonl`, `runs/gold-v1/qualification.jsonl` | AP-HP form answers (short fields), for train and dev, and for test |
+| `runs/gold-v1/real-short-population.parquet` | Frequency of the form questions, to weight the form answer test scores |
+| `runs/camembert-aphp/model` | CamemBERT model trained on AP-HP notes |
+| `runs/data-v10/prepared` | Form answer examples split by source group, and augmented training notes |
+| `runs/ablations-v1` | Subsets of the AP-HP notes, written by `scripts/make_ablation_data.py` |
 
 The results page compares these experiments, on seed 42 unless noted:
 
@@ -49,28 +48,25 @@ The results page compares these experiments, on seed 42 unless noted:
 | Language model | `aphp-camembert-aphp` against `aphp-camembert` and `aphp-doctobert` |
 | Training size | `aphp-docs-<N>` (AP-HP documents only) and `aphp-docs-<N>-synthetic` (with the synthetic notes) for N = 10 and 30 (seeds 42, 13, 123), 100, 300, 1000 and 3373 |
 | Missing document types | `aphp-without-lt-ordo`, `aphp-without-cr-cons`, `aphp-without-cr-image`, `aphp-without-cr-urge` |
-| PDF extraction | `aphp-camembert-aphp`, on the 340 test notes extracted by both pdfbox and edspdf |
+| PDF extraction | `aphp-camembert-aphp-subsets` (`aphp-camembert-aphp` scored on each PDF tool and note type) |
 | Presidio | `presidio` (Presidio with the `fr_core_news_lg` model of spaCy, no training) against the general results experiments, on the labels of Presidio |
 
-A run of an experiment and a seed trains with `eds-pseudo train` (except `rules`, `public-0.4` and `presidio`), evaluates
-with `eds-pseudo evaluate` and writes its metrics to `artifacts/<experiment>-<seed>`, with the eds-pseudo commit it ran
-in `source-state/source-state.json`. Since model 0.4 holds its own copy of `eds_pseudo` 0.4, which can't share a
-process with eds-pseudo 1.0, `public-0.4` first writes the predictions of the model with `scripts/predict_package.py`,
-then `eds-pseudo evaluate` scores these predictions. Likewise, since Presidio doesn't install next to eds-pseudo,
-`presidio` writes its predictions with `uv run scripts/predict_presidio.py`, a script that declares its own
-dependencies. The `coarse` scores of the general results experiments and of `presidio` merge our labels into the
-labels of Presidio (`coarse_labels` of the configs, e.g. `NOM` and `PRENOM` into `PERSON`). From the root of the
-training project:
+Seed 13 of `aphp-camembert-aphp`, from the root of the training project:
 
 ```{: .shell data-md-color-scheme="slate" }
-python eds-pseudo/scripts/make_ablation_data.py --config eds-pseudo/configs/ablation-data.yml
-# train and evaluate every run, then
-python eds-pseudo/scripts/make_results_figures.py --runs_dir artifacts
+eds-pseudo/scripts/experiment.sh eds-pseudo/experiments/aphp-camembert-aphp.yml runs/aphp-camembert-aphp-13 \
+  --vars.seed=13
 ```
 
-`make_results_figures.py` refuses runs whose eds-pseudo commit is not in `origin/main`, had uncommitted changes, or
-had another config than the one of their experiment at that commit. It writes the figures and tables of the results
-page to `docs/assets/figures`, with the commit of each run in `runs_table.html`.
+`scripts/experiment.sh <config> <output_dir>` runs the steps of the sections of the config:
+
+- `prepare-data`: generates the synthetic notes (`public-doctobert`)
+- `train`: `eds-pseudo train`
+- `predict`: `scripts/predict_package.py` (`public-0.4`, whose own `eds_pseudo` 0.4 can't share a process with
+  eds-pseudo 1.0)
+- `presidio`: `uv run --script scripts/predict_presidio.py`, which declares its own dependencies
+- always `eds-pseudo evaluate`, whose `coarse` scores merge our labels into those of Presidio (`coarse_labels`, e.g.
+  `NOM` and `PRENOM` into `PERSON`)
 
 The experiments and figures of the article were made with the `experiments.py` and `analysis.py` scripts of the
 [v0.4.0 release](https://github.com/aphp/eds-pseudo/tree/v0.4.0/scripts), which run with DVC and Poetry.
