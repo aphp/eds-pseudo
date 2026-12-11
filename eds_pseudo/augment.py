@@ -1,3 +1,38 @@
+"""
+Generation of synthetic records from annotated templates, which `eds-pseudo prepare-data` runs for each source that has
+a `generation` section, e.g. the 402 public templates of `data/templates.jsonl` in `configs/config.yml`.
+
+A template is a JSONL record with a `note_text`, its `entities` (`start`, `end` and `label`), its `note_id` (otherwise
+the `group_id` that `prepare-data` gives every record), which the generated records keep as `parent_ids`, and an
+optional `template_kind`, which says what the text looks like:
+
+- `note` (when there is no `template_kind`), a piece of note, e.g. "Équipe plurdisciplinaire réunie en staff : Rémi
+  Foliet"
+- `staff-row`, one row of a staff list, e.g. "Internes : JALONNET Christine (Interne) 18/02/2019 16:34"
+- `identity-field`, a field of a letter head or an identity block, e.g. "Dr Claire MARTIN\\nTéléphone : 01 42 34
+  56 78"
+- `negative`, a text without entities that looks like one with entities, e.g. "Dépistage T21 : risque 1/250"
+
+The `generators` of the `generation` section say how to turn templates into records. Each one has a `name`, a
+`generator` function of `GENERATORS`, the `template_kinds` it draws from and its `weight`, i.e. its share of the
+generated words:
+
+```yaml
+generators:
+  - name: staff-list
+    generator: list
+    template_kinds: [staff-row]
+    weight: 0.055
+    min_items: 2
+    max_items: 20
+```
+
+`generate_note` makes one record from one template and reads `replace` (false to keep the entities as they are),
+`duplicate_line_probability` and `extra_newline_weights`. `generate_list` joins between `min_items` and `max_items`
+templates with `separator` (a newline by default). When a generator sets `has_entities`, `generate_records` only gives
+it the templates with (or without) entities.
+"""
+
 import hashlib
 import json
 import random
@@ -7,10 +42,9 @@ from collections import defaultdict
 from datetime import date
 from itertools import accumulate
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
 
 import edsnlp
-from eds_pseudo.data import normalize_record, text_hash
 
 MONTHS = (
     "janvier",
@@ -27,7 +61,7 @@ MONTHS = (
     "décembre",
 )
 SHORT_MONTHS = ("jan", "fév", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc")
-# format_date compares the month word of a seed with these names without accents, so that "mars" or "aout" keep
+# format_date compares the month word of a template with these names without accents, so that "mars" or "aout" keep
 # a full month name while "nov" or "juil" get an abbreviation
 FULL_MONTHS = {unicodedata.normalize("NFKD", month).encode("ascii", "ignore").decode() for month in MONTHS}
 MONTH_PATTERN = r"jan\w*|f[ée]v\w*|mars|avr\w*|mai|juin|juil\w*|ao[uû]t|sept\w*|oct\w*|nov\w*|d[ée]c\w*"
@@ -46,47 +80,18 @@ def value_shape(value: str) -> tuple:
     )
 
 
-def load_values(path: Optional[Path]) -> Dict[tuple, tuple]:
-    """
-    Read the `{label, value, weight}` lines of a values file (e.g. the hospital names of
-    `data/replacement-values.jsonl`), indexed by label and shape for `pick_value`
-    """
-    values = defaultdict(lambda: ([], []))
-    for item in map(json.loads, Path(path).read_text(encoding="utf-8").splitlines()) if path else ():
-        for key in ((item["label"], value_shape(item["value"])), (item["label"], None)):
-            values[key][0].append(item["value"])
-            values[key][1].append(item.get("weight", 1))
-    return values
-
-
-def load_people(path: Optional[Path]) -> tuple:
-    """
-    Read the `{PRENOM, NOM, weight}` lines of an optional people file, which `replace_record` uses instead of
-    Faker names when the generation config gives one
-    """
-    people, weights = [], []
-    for item in map(json.loads, Path(path).read_text(encoding="utf-8").splitlines()) if path else ():
-        people.append((item["PRENOM"], item["NOM"]))
-        weights.append(item.get("weight", 1))
-    return people, list(accumulate(weights))
-
-
-def pick_value(label: str, original: str, fallback, context: Dict[str, Any], probability: float = 1) -> str:
+def pick_value(label: str, original: str, fallback, context: Dict[str, Any]) -> str:
     """
     Draw a value of the same label and shape as `original` from the values file and the template values, or call
     `fallback` (a Faker provider) when there is none
     """
     values = context["values"].get((label, value_shape(original))) or context["values"].get((label, None))
-    return (
-        context["random"].choices(values[0], cum_weights=values[1])[0]
-        if values and context["random"].random() < probability
-        else fallback()
-    )
+    return context["random"].choices(values[0], cum_weights=values[1])[0] if values else fallback()
 
 
 def format_case(original: str, value: str) -> str:
     """
-    Give a generated value the casing of the seed value, e.g. "MARTIN" for "DUPONT", and keep initials as
+    Give a generated value the casing of the template value, e.g. "MARTIN" for "DUPONT", and keep initials as
     initials, e.g. "M." for "J."
     """
     if sum(character.isalpha() for character in original) <= 2:
@@ -125,8 +130,8 @@ def format_digits(original: str, digits: str) -> str:
 
 def format_date(original: str, value: date) -> str:
     """
-    Write a date in the format of the seed date, e.g. "14/07/2019" for "12/03/1961" and "07/2019" for
-    "03/2021", with a French month word when the seed has one
+    Write a date in the format of the template date, e.g. "14/07/2019" for "12/03/1961" and "07/2019" for
+    "03/2021", with a French month word when the template has one
     """
     month = re.search(MONTH_PATTERN, original, flags=re.I)
     groups = list(re.finditer(r"\d+", original))
@@ -179,7 +184,7 @@ def format_date(original: str, value: date) -> str:
 def replacement(label: str, original: str, context: Dict[str, Any]) -> str:
     """
     Generate the replacement of one entity value, from Faker, the values file or random digits depending on its
-    label, e.g. an email built from the replaced first and last names and the seed domain
+    label, e.g. an email built from the replaced first and last names and the template domain
     """
     faker = context["faker"]
     rng = context["random"]
@@ -224,27 +229,20 @@ def replacement(label: str, original: str, context: Dict[str, Any]) -> str:
 
 def replace_record(record: Mapping[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Replace every entity of a seed and recompute the offsets. Since a name often appears twice in a note, we
+    Replace every entity of a template and recompute the offsets. Since a name often appears twice in a note, we
     replace the same value with the same replacement, and the birth date used for `DATE_NAISSANCE` also gives the
     year and month of the `SECU` number.
     """
-    record = normalize_record(record)
     state = {
         **context,
         "birth_date": context["faker"].date_between_dates(REFERENCE_DATE.replace(year=1925), REFERENCE_DATE),
         "cache": {},
     }
-    configured_people = context["people"]
-    configured_person = None
-    if configured_people[0] and context["random"].random() < context["people_probability"]:
-        configured_person = context["random"].choices(configured_people[0], cum_weights=configured_people[1])[0]
     person = []
     for idx, label in enumerate(("PRENOM", "NOM")):
         entity = next((entity for entity in record["entities"] if entity["label"] == label), None)
         original = record["note_text"][entity["start"] : entity["end"]] if entity else ""
-        if configured_person:
-            value = configured_person[idx]
-        elif original:
+        if original:
             value = replacement(label, original, state)
         else:
             value = context["faker"].first_name() if label == "PRENOM" else context["faker"].last_name()
@@ -262,7 +260,7 @@ def replace_record(record: Mapping[str, Any], context: Dict[str, Any]) -> Dict[s
         text += value
         entities.append({"start": start, "end": len(text), "label": entity["label"]})
         cursor = entity["end"]
-    return normalize_record({**record, "note_text": text + record["note_text"][cursor:], "entities": entities})
+    return {**record, "note_text": text + record["note_text"][cursor:], "entities": entities}
 
 
 def insert_text(
@@ -282,26 +280,21 @@ def insert_text(
     ]
     entities.extend({**entity, "start": entity["start"] + offset, "end": entity["end"] + offset} for entity in copied)
     text = record["note_text"]
-    return normalize_record({**record, "note_text": text[:offset] + value + text[offset:], "entities": entities})
+    return {**record, "note_text": text[:offset] + value + text[offset:], "entities": entities}
 
 
 def generate_note(
-    seeds: Sequence[Mapping[str, Any]], context: Dict[str, Any], params: Mapping[str, Any]
+    templates: Sequence[Mapping[str, Any]], context: Dict[str, Any], params: Mapping[str, Any]
 ) -> Dict[str, Any]:
     """
-    Generate one record from one seed: replace its entities (or keep them with `replace: false`), then sometimes
+    Generate one record from one template: replace its entities (or keep them with `replace: false`), then sometimes
     repeat one of its lines and add blank lines
     """
     rng = context["random"]
-    record = normalize_record(rng.choice(seeds))
-    if params.get("drop_entities"):
-        cursor = 0
-        text = ""
-        for entity in sorted(record["entities"], key=lambda item: (item["start"], item["end"])):
-            text += record["note_text"][cursor : entity["start"]]
-            cursor = entity["end"]
-        record = normalize_record({**record, "note_text": text + record["note_text"][cursor:], "entities": []})
-    elif params.get("replace", True):
+    # We copy the template, since `generate_records` adds ids to the record we return, and keep its id as parent
+    template = rng.choice(templates)
+    record = {**template, "parent_ids": [str(template.get("note_id") or template["group_id"])]}
+    if params.get("replace", True):
         record = replace_record(record, context)
     if rng.random() < params.get("duplicate_line_probability", 0):
         lines = list(re.finditer(r"[^\n]+(?:\n|$)", record["note_text"]))
@@ -324,15 +317,16 @@ def generate_note(
 
 
 def generate_list(
-    seeds: Sequence[Mapping[str, Any]], context: Dict[str, Any], params: Mapping[str, Any]
+    templates: Sequence[Mapping[str, Any]], context: Dict[str, Any], params: Mapping[str, Any]
 ) -> Dict[str, Any]:
     """
-    Generate one record by joining between `min_items` and `max_items` replaced row seeds, e.g. a list of staff
+    Generate one record by joining between `min_items` and `max_items` replaced templates, e.g. a list of staff
     names and roles
     """
     rng = context["random"]
     rows = [
-        replace_record(rng.choice(seeds), context) for _ in range(rng.randint(params["min_items"], params["max_items"]))
+        replace_record(rng.choice(templates), context)
+        for _ in range(rng.randint(params["min_items"], params["max_items"]))
     ]
     separator = params.get("separator", "\n")
     text, entities, parents = "", [], []
@@ -344,126 +338,127 @@ def generate_list(
             {**entity, "start": entity["start"] + offset + shift, "end": entity["end"] + offset + shift}
             for entity in row["entities"]
         )
-        parents.append(str(row.get("note_id") or row.get("source_id")))
-    return normalize_record({"note_text": text, "entities": entities, "parent_ids": parents})
+        parents.append(str(row.get("note_id") or row["group_id"]))
+    return {"note_text": text, "entities": entities, "parent_ids": parents}
 
 
-TEMPLATES = {"note": generate_note, "list": generate_list, "staff-list": generate_list}
+GENERATORS = {"note": generate_note, "list": generate_list}
 
 
 def generate_records(
-    seeds: Sequence[Mapping[str, Any]],
-    target_words: int,
     templates: Sequence[Mapping[str, Any]],
+    target_words: int,
+    generators: Sequence[Mapping[str, Any]],
     seed: int,
     document_prefix: str,
-    values_path: Optional[Path] = None,
-    people_path: Optional[Path] = None,
-    people_probability: float = 1,
-    excluded_hashes: Sequence[str] = (),
+    values_path: Optional[Union[str, Path]] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Generate synthetic records from the seeds of one split until they hold `target_words` words, following the
-    `templates` of the `generation` section of a source (e.g. in `configs/config.yml`). `prepare-data` calls it once
-    per split.
+    Generate synthetic records from the templates of one split until they hold `target_words` words, following the
+    `generators` of the `generation` section of a source (see the module docstring). `prepare-data` calls it once per
+    split, and drops afterwards the generated records whose text is a test text or a text of another split.
 
-    1. Read the replacement values and select the seeds of each template.
-    2. Give each seed group (one seed for a note template, the whole pool for a list template) its own random
-       generator, seeded from `seed` and the ids of its seeds, so that the copies of a seed don't depend on the order
-       of the seeds.
-    3. Generate from the template that is the furthest below its share of words, and within it from the seed group
-       used the least, and skip records whose text is in `excluded_hashes`.
+    1. Read the replacement values and select the templates of each generator.
+    2. Give each template group (one template for a `note` generator, all its templates for a `list` generator) its
+       own random generator, seeded from `seed` and the ids of its templates, so that the copies of a template don't
+       depend on the order of the templates.
+    3. Generate from the generator that is the furthest below its share of words, and within it from the template
+       group used the least.
+
+    Parameters
+    ----------
+    templates
+        Templates of the split, with their `note_text`, `entities`, `group_id` (from `prepare-data`) and optionally
+        `template_kind` and `note_id`
+    target_words
+        Number of words (tokens of the `eds` tokenizer) to generate
+    generators
+        Generators of the `generation` section, e.g. `{"name": "note", "generator": "note", "template_kinds": ["note"],
+        "weight": 1}`
+    seed
+        Seed of the split, from which each template group gets its own seed
+    document_prefix
+        Prefix of the `note_id` of the generated records, e.g. `public-train`
+    values_path
+        JSONL file of replacement values (`label`, `value` and optionally `weight`), e.g. the hospital names of
+        `data/replacement-values.jsonl`
+
+    Returns
+    -------
+    List[Dict[str, Any]]
+        Generated records, with the `name` of their generator as `generated_by` and the ids of their templates as
+        `parent_ids`
     """
     from faker import Faker
 
-    # 1. Read the replacement values and select the seeds of each template
-    values = load_values(values_path)
-    people = load_people(people_path)
-    # Addresses and cities of the seeds become replacement values for the other seeds
-    for record in seeds:
-        for entity in record["entities"]:
-            if entity["label"] in {"ADRESSE", "VILLE"}:
-                value = record["note_text"][entity["start"] : entity["end"]]
-                for key in ((entity["label"], value_shape(value)), (entity["label"], None)):
-                    values[key][0].append(value)
-                    values[key][1].append(1)
-    values = {key: (items[0], list(accumulate(items[1]))) for key, items in values.items()}
+    # 1. Read the replacement values of the values file, then the addresses and cities of the templates, which become
+    # replacement values for the other templates. `pick_value` draws them by label and shape, or by label alone
+    lines = Path(values_path).read_text(encoding="utf-8").splitlines() if values_path else []
+    items = [json.loads(line) for line in lines] + [
+        {"label": entity["label"], "value": record["note_text"][entity["start"] : entity["end"]]}
+        for record in templates
+        for entity in record["entities"]
+        if entity["label"] in {"ADRESSE", "VILLE"}
+    ]
+    values = defaultdict(lambda: ([], []))
+    for item in items:
+        for key in ((item["label"], value_shape(item["value"])), (item["label"], None)):
+            values[key][0].append(item["value"])
+            values[key][1].append(item.get("weight", 1))
+    values = {key: (names, list(accumulate(weights))) for key, (names, weights) in values.items()}
     pools = {
-        template["name"]: [
+        generator["name"]: [
             record
-            for record in seeds
-            if record.get("template", "note") in template.get("seed_templates", ["note"])
-            and (not template.get("require_entities") or record["entities"])
-            and (template.get("has_entities") is None or bool(record["entities"]) == template["has_entities"])
-            and (not template.get("seed_splits") or record.get("split") in template["seed_splits"])
-            and len(record["note_text"].split()) <= template.get("max_seed_words", float("inf"))
-            and len(record["entities"]) <= template.get("max_seed_entities", float("inf"))
+            for record in templates
+            if record.get("template_kind", "note") in generator["template_kinds"]
+            and (generator.get("has_entities") is None or bool(record["entities"]) == generator["has_entities"])
         ]
-        for template in templates
+        for generator in generators
     }
-    templates = [template for template in templates if pools[template["name"]]]
-    # 2. Give each seed group its own random generator
-    seed_groups, contexts = [], []
-    for template in templates:
-        template_groups = (
-            [[record] for record in pools[template["name"]]]
-            if template.get("generator", template["name"]) == "note"
-            else [pools[template["name"]]]
-        )
-        seed_groups.append(template_groups)
-        template_contexts = []
-        for group in template_groups:
-            group_key = (
-                template["name"]
-                + ":"
-                + "|".join(
-                    str(record.get("note_id") or record.get("source_id") or text_hash(record["note_text"]))
-                    for record in group
-                )
-            )
+    # A generator can have no template in a split, e.g. `negative` in dev since every negative template is in train
+    generators = [generator for generator in generators if pools[generator["name"]]]
+    if not generators:
+        raise ValueError(f"No template of {document_prefix} matches the template kinds of the generators")
+
+    # 2. Give each template group its own random generator, and the prefix of the `note_id` of its records
+    groups = []
+    for generator in generators:
+        pool = pools[generator["name"]]
+        groups.append([])
+        for group in [[record] for record in pool] if generator["generator"] == "note" else [pool]:
+            group_key = f"{generator['name']}:" + "|".join(str(r.get("note_id") or r["group_id"]) for r in group)
             group_seed = int.from_bytes(hashlib.sha256(f"{seed}:{group_key}".encode()).digest()[:8], "big")
             faker = Faker("fr_FR")
             faker.seed_instance(group_seed)
-            template_contexts.append(
+            groups[-1].append(
                 {
-                    "random": random.Random(group_seed),
-                    "faker": faker,
-                    "values": values,
-                    "people": people,
-                    "people_probability": people_probability,
-                    "group_id": hashlib.sha256(group_key.encode()).hexdigest()[:12],
+                    "templates": group,
+                    "context": {"random": random.Random(group_seed), "faker": faker, "values": values},
+                    "note_prefix": f"{document_prefix}-{hashlib.sha256(group_key.encode()).hexdigest()[:12]}",
+                    "count": 0,
                 }
             )
-        contexts.append(template_contexts)
-    # 3. Generate from the template furthest below its share of words, then from its least used seed group
+
+    # 3. Generate from the generator furthest below its share of words, then from its least used template group
     tokenizer = edsnlp.blank("eds").tokenizer
-    records, words, excluded_hashes = [], 0, set(excluded_hashes)
-    template_words = [0] * len(templates)
-    group_counts = [[0] * len(template_groups) for template_groups in seed_groups]
+    records, words = [], 0
+    generator_words = [0] * len(generators)
     while words < target_words:
-        template_idx = min(range(len(templates)), key=lambda idx: template_words[idx] / templates[idx]["weight"])
-        group_idx = min(range(len(seed_groups[template_idx])), key=group_counts[template_idx].__getitem__)
-        template = templates[template_idx]
-        context = contexts[template_idx][group_idx]
-        generation = group_counts[template_idx][group_idx]
-        group_counts[template_idx][group_idx] += 1
-        record = TEMPLATES[template.get("generator", template["name"])](
-            seed_groups[template_idx][group_idx], context, template
-        )
-        normalized_hash = text_hash(record["note_text"])
-        if normalized_hash in excluded_hashes:
-            continue
-        parents = record.get("parent_ids") or [record.get("note_id") or record.get("source_id")]
-        group = hashlib.sha256("|".join(map(str, parents)).encode()).hexdigest()
+        gen_idx = min(range(len(generators)), key=lambda idx: generator_words[idx] / generators[idx]["weight"])
+        group = min(groups[gen_idx], key=lambda g: g["count"])
+        generator = generators[gen_idx]
+        record = GENERATORS[generator["generator"]](group["templates"], group["context"], generator)
+        # The generated records of the same templates form one group, which `prepare-data` keeps in one split
+        record_group = hashlib.sha256("|".join(record["parent_ids"]).encode()).hexdigest()
         record.update(
-            note_id=f"{document_prefix}-{context['group_id']}-{generation}",
-            source_id=group,
-            group_id=group,
-            template=template["name"],
-            parent_ids=parents,
+            note_id=f"{group['note_prefix']}-{group['count']}",
+            source_id=record_group,
+            group_id=record_group,
+            generated_by=generator["name"],
         )
+        group["count"] += 1
         records.append(record)
         record_words = len(tokenizer(record["note_text"]))
         words += record_words
-        template_words[template_idx] += record_words
+        generator_words[gen_idx] += record_words
     return records

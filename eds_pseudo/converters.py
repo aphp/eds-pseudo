@@ -1,7 +1,3 @@
-import hashlib
-import re
-import unicodedata
-from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
 from spacy.tokens import Doc
@@ -32,54 +28,12 @@ DOC_FIELDS = (
 )
 
 
-def text_hash(text: str) -> str:
-    """
-    Hash a text after collapsing spaces, casing and Unicode variants, so that `prepare-data` sees " Alice  " and
-    "alice" as the same text when it keeps test texts out of training data
-    """
-    normalized = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)).strip().casefold()
-    return hashlib.sha256(normalized.encode()).hexdigest()
-
-
-def file_hash(path: Path) -> str:
-    """
-    SHA256 of a file, written by `prepare-data` to `dataset-info.json` for each input and output file
-    """
-    with path.open("rb") as file:
-        digest = hashlib.sha256()
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def normalize_record(record: Mapping[str, Any]) -> Dict[str, Any]:
-    """
-    Check that a record has a `note_text` and entities with `start`, `end` and `label` inside that text, and drop the
-    other entity keys (e.g. a copied `text`), since offsets are the only thing we trust
-    """
-    result = dict(record)
-    if not isinstance(result.get("note_text"), str):
-        raise ValueError("Each record must contain a string note_text field")
-    entities = []
-    for entity in result.get("entities") or []:
-        entity = dict(entity)
-        if set(("start", "end", "label")) - entity.keys():
-            raise ValueError("Each entity must contain start, end and label")
-        start, end, label = entity["start"], entity["end"], entity["label"]
-        if not isinstance(start, int) or not isinstance(end, int) or not isinstance(label, str):
-            raise ValueError("Entity start and end must be integers and label must be a string")
-        if start < 0 or end <= start or end > len(result["note_text"]):
-            raise ValueError(f"Invalid entity boundary {start}:{end} for text of length {len(result['note_text'])}")
-        entities.append({"start": start, "end": end, "label": label})
-    result["entities"] = entities
-    return result
-
-
 @registry.factory.register("eds_pseudo.dict2doc", spacy_compatible=False)
 class Dict2DocConverter:
     """
-    The `eds_pseudo.dict2doc` converter turns a JSON record into a Doc for the `train_data` and `val_data` readers of
-    the configs and for `eds-pseudo evaluate`.
+    The `eds_pseudo.dict2doc` converter turns a JSON record (`note_text`, `entities` with `start`, `end` and `label`
+    character offsets, and the `DOC_FIELDS`) into a Doc, for the `train_data` and `val_data` readers of the configs and
+    for `eds-pseudo evaluate`.
 
     We tokenize the text first, independently of its entities, so that the gold doc and the prediction doc of a note
     get the same tokens, since the NER metrics of EDS-NLP compare spans by token index. An entity whose bounds fall
@@ -99,8 +53,7 @@ class Dict2DocConverter:
         self.span_setter = span_setter
         self.doc_attributes = doc_attributes
 
-    def __call__(self, obj: Mapping[str, Any]) -> Doc:
-        record = normalize_record(obj)
+    def __call__(self, record: Mapping[str, Any]) -> Doc:
         tokenizer = get_current_tokenizer() if self.tokenizer is None else self.tokenizer
         doc = tokenizer(record["note_text"])
         for obj_name, extension_name in self.doc_attributes.items():
@@ -108,9 +61,10 @@ class Dict2DocConverter:
                 Doc.set_extension(extension_name, default=None)
             if obj_name in record:
                 doc._.set(extension_name, record[obj_name])
+        # Records sent to `eds-pseudo infer` may have no entities
         spans = [
             doc.char_span(entity["start"], entity["end"], label=entity["label"], alignment_mode="expand")
-            for entity in record["entities"]
+            for entity in record.get("entities", [])
         ]
         set_spans(doc, spans, span_setter=self.span_setter)
         return doc

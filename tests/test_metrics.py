@@ -3,11 +3,10 @@ from pathlib import Path
 import pandas as pd
 
 import edsnlp
-from eds_pseudo.data import Dict2DocConverter
+from eds_pseudo.converters import Dict2DocConverter
 from eds_pseudo.metrics import (
     FinalMetric,
     PopulationMetric,
-    PrivacyMetric,
     RedactMetric,
     covered,
     exact,
@@ -27,36 +26,26 @@ def test_document_metrics_have_uniform_gold_prediction_interface():
     assert partial(gold, pred)
 
 
-def test_label_agnostic_redaction_and_grouped_privacy():
+def test_label_agnostic_redaction():
     nlp = edsnlp.blank("eds")
     converter = Dict2DocConverter(tokenizer=nlp.tokenizer)
     gold = converter(
         {
             "note_text": "Alice Dupont Paris",
-            "question_id": "q1",
-            "encounter_id": "e1",
-            "person_id": "p1",
             "entities": [{"start": 0, "end": 12, "label": "PERSON"}, {"start": 13, "end": 18, "label": "CITY"}],
         }
     )
     pred = converter(
         {
             "note_text": "Alice Dupont Paris",
-            "question_id": "q1",
-            "encounter_id": "e1",
-            "person_id": "p1",
             "entities": [{"start": 0, "end": 5, "label": "WRONG_LABEL"}, {"start": 13, "end": 18, "label": "DATE"}],
         }
     )
 
     redaction = RedactMetric(span_getter="ents")([gold], [pred])
-    privacy = PrivacyMetric(span_getter="ents")([gold], [pred])
     assert (redaction["micro"]["token_r"], redaction["micro"]["full"]) == (2 / 3, 0)
     assert (redaction["PERSON"]["token_r"], redaction["PERSON"]["full"]) == (0.5, 0)
     assert (redaction["CITY"]["token_r"], redaction["CITY"]["full"]) == (1, 1)
-    assert privacy["question"] == {"token_r": 2 / 3, "full": 0, "groups": 1, "documents": 1}
-    assert privacy["encounter"]["groups"] == 1
-    assert privacy["person"]["groups"] == 1
 
 
 def test_population_metric_ignores_predictions_before_response_text(monkeypatch):
@@ -96,8 +85,7 @@ def test_final_metric_scores_clean_full_pipeline_predictions():
         {"note_text": "Alice", "entities": [{"start": 0, "end": 5, "label": "PERSON"}]}
     )
 
-    result = GenericScorer(speed=False, final=FinalMetric("ents", group_fields=["person_id"]))(nlp, [gold])
+    result = GenericScorer(speed=False, final=FinalMetric("ents"))(nlp, [gold])
 
     assert result["final"]["exact"]["micro"]["r"] == 0
     assert result["final"]["redact"]["micro"]["full"] == 0
-    assert result["final"]["privacy"]["person"]["full"] == 0

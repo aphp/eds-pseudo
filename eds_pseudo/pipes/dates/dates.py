@@ -1,8 +1,7 @@
 import re
-from typing import Dict, Iterable, List, Optional, Union
+from typing import Iterable, List, Optional, Union
 
-from pydantic import BaseModel, model_validator
-from spacy.tokens import Doc, Span
+from spacy.tokens import Doc
 from typing_extensions import Literal
 
 from edsnlp import registry
@@ -12,29 +11,13 @@ from edsnlp.pipes.misc.dates.dates import DatesMatcher
 
 from . import patterns
 
-if not Span.has_extension("date_string"):
-    Span.set_extension("date_string", default=None)
 
-
-class DateString(BaseModel):
-    """
-    Keep the matched date fields before EDS-NLP converts them to integers
-    """
-
-    day: Optional[str] = None
-    month: Optional[str] = None
-    year: Optional[str] = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def normalize_keys(cls, values: Dict[str, Optional[str]]) -> Dict[str, str]:
-        return {key.split("_", 1)[0]: value for key, value in values.items() if value is not None}
-
-
-@registry.factory.register("eds_pseudo.dates", deprecated=["pseudonymisation-dates"])
+@registry.factory.register("eds_pseudo.dates")
 class PseudonymisationDates(DatesMatcher):
     """
-    Detect absolute identifying dates for the rules-only pipeline
+    The `eds_pseudo.dates` component of the rules, which matches absolute dates with the patterns of `patterns.py`
+    and labels a date `DATE_NAISSANCE` when "né", "née" or "naissance" occurs within 5 tokens of it or of another
+    mention of the same date, `DATE` otherwise
     """
 
     def __init__(
@@ -69,13 +52,6 @@ class PseudonymisationDates(DatesMatcher):
             attr=attr,
             span_setter=span_setter,
         )
-
-    def parse(self, matches):
-        date_strings = [DateString.model_validate(groups) for _, groups in matches]
-        dates = super().parse(matches)
-        for span, date_string in zip(dates, date_strings):
-            span._.date_string = date_string
-        return dates
 
     def __call__(self, doc: Doc) -> Doc:
         dates = self.process(doc)

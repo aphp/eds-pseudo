@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add RPPS pattern to the `pseudonymisation-rules` pipeline
+- Add RPPS pattern to the `eds_pseudo.simple_rules` component
 - eds-pseudo can now be installed with pip and provides the `eds-pseudo` command (`prepare-data`, `evaluate`, `stats`, `experiments`, `package` and `infer`), while training now goes through the `python -m edsnlp.train` command of EDS-NLP
 - `data/templates.txt` is replaced by the annotated templates of `data/templates.jsonl`, from which `eds-pseudo prepare-data` generates the synthetic dataset
 - Models are now packaged with a dependency on `eds-pseudo>=1.0.0b1,<2` instead of a copy of the `eds_pseudo` code
@@ -10,6 +10,10 @@
 - `eds_pseudo.dates` now builds on the `eds.dates` matcher of EDS-NLP, and still labels birth dates as `DATE_NAISSANCE`
 - New `eds_pseudo.redact` metric, which counts the redacted characters and tokens of the gold entities whatever their predicted label, and `eds_pseudo.final`, which runs it with the exact, token and overlap NER metrics of EDS-NLP on the whole pipeline
 - Poetry and DVC are removed, and the experiments of the results page are now in `experiments/`, with the scripts that build their data and figures in `scripts/`
+- The deprecated factory names (`pseudonymisation-rules`, `pseudonymisation-dates`, `pseudonymisation-addresses`, `structured-data-matcher` and `clean-entities`) and the `eds_pseudo.privacy` metric are removed
+- New `eds_pseudo.coarse` metric, which merges our labels into coarser ones before scoring (e.g. `NOM` and `PRENOM` into `PERSON`), for the comparison with Presidio
+- `eds_pseudo.dates_normalizer` now reads the day of a date whose other numbers are zeros, e.g. "15/00/0000", as it already did when they were letters, e.g. "15/XX/XXXX"
+- `eds_pseudo.context` no longer renames the `EMAIL` key of `doc._.context` into `MAIL`, it only labels the matches of its values as `MAIL`
 - The results page compares the public model with model 0.4 of Hugging Face, whose predictions `scripts/predict_package.py` writes in a separate process, since `eds-pseudo evaluate` can now score the `predictions` of an evaluation instead of running a pipeline
 
 ## v0.4.0 (2024-05-24)

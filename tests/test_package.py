@@ -6,7 +6,7 @@ from pathlib import Path
 from packaging.requirements import Requirement
 
 import edsnlp
-from eds_pseudo.cli import package
+from eds_pseudo.cli.package import package
 
 ROOT = Path(__file__).parents[1]
 

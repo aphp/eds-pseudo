@@ -70,9 +70,12 @@ def predict(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     for name, path in inputs.items():
-        docs = edsnlp.data.read_json(path).map(make_doc).map_pipeline(nlp).set_processing(batch_size=batch_size)
-        edsnlp.data.write_json(
-            docs, output_dir / f"{name}-predictions.jsonl", converter=to_record, lines=True, overwrite=True
+        (
+            edsnlp.data.read_json(path)
+            .map(make_doc)
+            .map_pipeline(nlp)
+            .set_processing(batch_size=batch_size)
+            .write_json(output_dir / f"{name}-predictions.jsonl", converter=to_record, lines=True, overwrite=True)
         )
 
 

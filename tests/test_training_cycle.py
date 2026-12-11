@@ -1,12 +1,17 @@
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
+import pytest
 from transformers import BertConfig, BertModel, BertTokenizer
 
 import edsnlp
-from eds_pseudo.cli import evaluate, experiments, infer
-from eds_pseudo.data import Dict2DocConverter
+from eds_pseudo.cli import main
+from eds_pseudo.cli.evaluate import evaluate
+from eds_pseudo.cli.experiments import experiments
+from eds_pseudo.cli.infer import infer
+from eds_pseudo.converters import Dict2DocConverter
 from edsnlp.metrics.ner import NerExactMetric
 from edsnlp.training.trainer import GenericScorer, TrainingData, train
 
@@ -75,6 +80,11 @@ def test_tiny_train_evaluate_and_infer_cycle(tmp_path, monkeypatch):
     assert json.loads((run_dir / "dev-metrics.json").read_text()) == metrics
     table = experiments(runs_dir=tmp_path / "runs", output_path=tmp_path / "experiments.csv")
     assert table[0]["run"] == "tiny-42" and table[0]["dev/exact/micro/f"] == metrics["exact"]["micro"]["f"]
+    # The `eds-pseudo` command exits with code 0 although `experiments` returns its table
+    monkeypatch.setattr(sys, "argv", ["eds-pseudo", "experiments", "--runs_dir", str(tmp_path / "runs")])
+    with pytest.raises(SystemExit) as exit_info:
+        sys.exit(main())
+    assert exit_info.value.code is None
 
     # The predictions that scripts/predict_package.py writes for the saved model, once scored by evaluate, give the
     # scores of evaluate on the model itself

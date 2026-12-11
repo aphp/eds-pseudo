@@ -1,8 +1,6 @@
 from string import punctuation
-from typing import Dict, List
 
-from spacy.tokens import Doc, Span
-from spacy.vocab import Vocab
+from spacy.tokens import Doc
 
 from edsnlp import registry
 from edsnlp.core import PipelineProtocol
@@ -13,21 +11,22 @@ from edsnlp.pipes.base import BaseNERComponent, SpanSetterArg
 @registry.factory.register("eds_pseudo.context")
 class ContextMatcher(BaseNERComponent):
     """
-    Provides a component for matching terms retrieved from the patient context, such as
-    the patient name or address.
+    The `eds_pseudo.context` component, which matches in a note the values of `doc._.context`, a dict from label to
+    the values known for the patient (e.g. `{"NOM": ["DUPONT"], "VILLE": ["Créteil"]}`). `NOM_NAISS` values become
+    `NOM` spans and `EMAIL` values `MAIL` spans.
 
     Parameters
     ----------
-    nlp : Language
-        The pipeline object
-    name: str
-        Name of the component, not used.
-    attr : str
-        The default attribute to use for matching.
-        Can be overridden using the `terms` and `regex` configurations.
-    ignore_excluded : bool
-        Whether to skip excluded tokens (requires an upstream
-        pipeline to mark excluded tokens).
+    nlp
+        Pipeline whose tokenizer builds the patterns
+    name
+        Name of the component in the pipeline
+    span_setter
+        Span groups that receive the matches
+    attr
+        Token attribute that the matcher compares, e.g. `NORM` to ignore case and accents
+    ignore_excluded
+        Whether to skip the tokens that an upstream component marked as excluded
     """
 
     def __init__(
@@ -50,83 +49,22 @@ class ContextMatcher(BaseNERComponent):
         self.ignore_excluded = ignore_excluded
         self.punct_remover = str.maketrans(punctuation, " " * len(punctuation))
 
-    def set_extensions(self):
-        if not Span.has_extension("source"):
-            Span.set_extension("source", default=None)
-        super().set_extensions()
-
-    def matcher_factory(
-        self,
-        context: Dict[str, List[str]],
-        vocab: Vocab,
-    ) -> EDSPhraseMatcher:
-        # The matched doc may come from another tokenizer than the pipeline's, so we use its vocab
-        matcher = EDSPhraseMatcher(
-            vocab,
-            attr=self.attr,
-            ignore_excluded=self.ignore_excluded,
-        )
-        matcher.build_patterns(
-            nlp=self.nlp,
-            terms={
-                k: set(v)
-                | set(pat.title() for pat in v)
-                | set(pat.upper() for pat in v)
-                for k, v in context.items()
-            },
-        )
-        return matcher
-
-    def process(self, doc: Doc) -> List[Span]:
-        """
-        Find matching spans in doc.
-
-        Parameters
-        ----------
-        doc:
-            spaCy Doc object.
-
-        Returns
-        -------
-        spans:
-            List of Spans returned by the matchers.
-        """
-
-        context = doc._.context or {}
-        if "EMAIL" in context:
-            context["MAIL"] = context.pop("EMAIL")
-
-        if not context:
-            return []
-
-        context_patterns: Dict[str, List[str]] = {
-            key: [v for v in values if len(v.translate(self.punct_remover).strip()) > 2]
-            for key, values in context.items()
-        }
-        matcher = self.matcher_factory(context_patterns, doc.vocab)
-        matches = matcher(doc, as_spans=True)
-
-        return list(matches)
-
     def __call__(self, doc: Doc) -> Doc:
-        """
-        Adds spans to document.
-
-        Parameters
-        ----------
-        doc:
-            spaCy Doc object
-
-        Returns
-        -------
-        doc:
-            spaCy Doc object, annotated for extracted terms.
-        """
-        matches = self.process(doc)
-
-        for span in matches:
-            span._.source = "structured"
-            if span.label_ == "NOM_NAISS":
-                span.label_ = "NOM"
-
-        return self.set_spans(doc, matches)
+        # We match each value as written, in title case and in capitals, but skip the values of 2 characters or less
+        # once punctuation is removed, since they would match too often
+        terms = {
+            label: {
+                form
+                for v in values
+                if len(v.translate(self.punct_remover).strip()) > 2
+                for form in (v, v.title(), v.upper())
+            }
+            for label, values in (doc._.context or {}).items()
+        }
+        # The matched doc may come from another tokenizer than the pipeline's, so we use its vocab
+        matcher = EDSPhraseMatcher(doc.vocab, attr=self.attr, ignore_excluded=self.ignore_excluded)
+        matcher.build_patterns(nlp=self.nlp, terms=terms)
+        spans = list(matcher(doc, as_spans=True))
+        for span in spans:
+            span.label_ = {"NOM_NAISS": "NOM", "EMAIL": "MAIL"}.get(span.label_, span.label_)
+        return self.set_spans(doc, spans)

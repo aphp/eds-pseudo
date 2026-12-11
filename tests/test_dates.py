@@ -8,10 +8,5 @@ def test_absolute_dates_and_normalization(blank_nlp):
         ("06/02/1993", "DATE_NAISSANCE"),
         ("0 6 1 2 2 0 2 2", "DATE"),
     ]
-    assert doc.ents[0]._.date_string.model_dump(exclude_none=True) == {
-        "day": "06",
-        "month": "02",
-        "year": "1993",
-    }
     assert str(doc.ents[0]._.date) == "1993-02-06"
     assert doc.ents[0]._.date_format == "%d/%m/%Y"

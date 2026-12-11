@@ -84,60 +84,15 @@ public_train:
     '@factory': eds_pseudo.dict2doc
     span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
 
-scorer:
-  exact:
-    '@metrics': eds.ner_exact
-    span_getter:
-      pseudo-hybrid: ${vars.scored_labels}
-  token:
-    '@metrics': eds.ner_token
-    span_getter:
-      pseudo-hybrid: ${vars.scored_labels}
-  overlap:
-    '@metrics': eds.ner_overlap
-    span_getter:
-      pseudo-hybrid: ${vars.scored_labels}
-
-# Exact, redaction and privacy scores of the full hybrid pipeline, computed by eds-pseudo evaluate
-final_scorer:
-  batch_size: 32 docs
-  autocast: bf16
-  final:
-    '@metrics': eds_pseudo.final
-    span_getter:
-      pseudo-hybrid: ${vars.scored_labels}
-  final-ml:
-    '@metrics': eds_pseudo.final
-    span_getter:
-      pseudo-ml: ${vars.scored_labels}
-  coarse:
-    '@metrics': eds_pseudo.coarse
-    span_getter: [pseudo-hybrid]
-    labels: ${vars.coarse_labels}
-  coarse-ml:
-    '@metrics': eds_pseudo.coarse
-    span_getter: [pseudo-ml]
-    labels: ${vars.coarse_labels}
-
-optimizer:
-  '@core': optimizer !draft
-  optim: adamw
-  groups:
-    # DoctoBERT weights warm up from 0 then decay linearly
-    - selector: "ner[.]embedding[.]embedding"
-      lr:
-        '@schedules': linear
-        warmup_rate: 0.1
-        start_value: 0
-        max_value: 0.00002
-    # Every other parameter of the NER head
-    - selector: ".*"
-      lr:
-        '@schedules': linear
-        warmup_rate: 0.1
-        start_value: 0.00005
-        max_value: 0.00005
-  total_steps: ${train.max_steps}
+public_line_views:
+  '@readers': json
+  path: ${vars.public_train}
+  converter:
+    - '@factory': eds_pseudo.dict2doc
+      span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+    - '@factory': eds.split
+      regex: '\n+'
+      span_getter: pseudo-ml
 
 train:
   nlp: ${nlp}

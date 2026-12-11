@@ -9,45 +9,43 @@ prepare-data:
   sources:
     - path: data/templates.jsonl
       source: public
-      kind: synthetic
       generation:
-        # Each template gets its weight as share of the generated words, and draws its seeds from seed_templates
-        templates:
+        # Each generator gets its weight as share of the generated words, and draws from the templates of its
+        # template kinds
+        generators:
           - name: note
+            generator: note
+            template_kinds: [note, staff-row, identity-field]
             weight: 0.585
-            seed_templates: [note, staff-row, identity-field]
             has_entities: true
             duplicate_line_probability: 0.1
             extra_newline_weights: [100, 15, 10, 5]
           - name: identity-field
             generator: note
+            template_kinds: [identity-field]
             weight: 0.235
-            seed_templates: [identity-field]
           - name: unchanged
             generator: note
+            template_kinds: [note, staff-row, identity-field]
             weight: 0.12
-            seed_templates: [note, staff-row, identity-field]
             replace: false
           - name: staff-list
             generator: list
+            template_kinds: [staff-row]
             weight: 0.055
-            seed_templates: [staff-row]
             min_items: 2
             max_items: 20
-            separator: '\n'
           - name: negative
             generator: list
+            template_kinds: [negative]
             weight: 0.005
-            seed_templates: [negative]
             min_items: 1
             max_items: 8
-            separator: '\n'
         values_path: data/replacement-values.jsonl
         target_words:
           train: 2000000
           dev: 100000
   output_dir: data/prepared
-  dataset_info_path: artifacts/dataset-info.json
   seed: ${vars.seed}
   real_dev_fraction: 0.15
 
@@ -141,7 +139,7 @@ scorer:
     span_getter:
       pseudo-hybrid: ${vars.scored_labels}
 
-# Exact, redaction and privacy scores of the full hybrid pipeline, computed by eds-pseudo evaluate
+# Exact and redaction scores of the full hybrid pipeline, computed by eds-pseudo evaluate
 final_scorer:
   final:
     '@metrics': eds_pseudo.final

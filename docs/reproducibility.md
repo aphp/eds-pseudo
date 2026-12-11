@@ -14,9 +14,8 @@ uv sync --extra docs
 
 ## Versioning
 
-We use git to version the configs and templates used to train our models. When it generates a dataset,
-`eds-pseudo prepare-data` also writes the SHA256 checksums of its input and output files to
-`artifacts/dataset-info.json`.
+We use git to version the configs and templates used to train our models. To check a generated dataset,
+`eds-pseudo stats` counts the records, entities and labels of its files.
 
 To (re-)train a model and package it, just run:
 

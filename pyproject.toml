@@ -26,20 +26,13 @@ eds-pseudo = "eds_pseudo.cli:main"
 "eds_pseudo.context"         = "eds_pseudo.pipes.structured:ContextMatcher"
 "eds_pseudo.merge"           = "eds_pseudo.pipes.merge_entities:MergeEntities"
 
-# Deprecated entry points
-"structured-data-matcher"    = "eds_pseudo.pipes.structured:ContextMatcher"
-"pseudonymisation-rules"     = "eds_pseudo.pipes.pseudonymisation.pseudonymisation:Pseudonymisation"
-"pseudonymisation-dates"     = "eds_pseudo.pipes.dates.dates:PseudonymisationDates"
-"pseudonymisation-addresses" = "eds_pseudo.pipes.addresses.addresses:PseudonymisationAddresses"
-"clean-entities"             = "eds_pseudo.pipes.clean_entities:CleanEntities"
-
 [project.entry-points."edsnlp_factories"]
-"eds_pseudo.dict2doc" = "eds_pseudo.data:Dict2DocConverter"
-"eds_pseudo.doc2dict" = "eds_pseudo.data:Doc2DictConverter"
+"eds_pseudo.dict2doc" = "eds_pseudo.converters:Dict2DocConverter"
+"eds_pseudo.doc2dict" = "eds_pseudo.converters:Doc2DictConverter"
 
 [project.entry-points."spacy_scorers"]
 "eds_pseudo.redact" = "eds_pseudo.metrics:RedactMetric"
-"eds_pseudo.privacy" = "eds_pseudo.metrics:PrivacyMetric"
+"eds_pseudo.coarse" = "eds_pseudo.metrics:CoarseMetric"
 "eds_pseudo.population" = "eds_pseudo.metrics:PopulationMetric"
 "eds_pseudo.final" = "eds_pseudo.metrics:FinalMetric"
 
@@ -50,10 +43,7 @@ training = [
   "transformers>=4.40",
 ]
 analysis = [
-  "loguru>=0.6.0",
-  "polars",
   "pandas>=1.4.0",
-  "tabulate",
   "pyarrow>=7.0.0",
   "altair>=5,<6",
 ]
@@ -109,9 +99,6 @@ testpaths = [
     "tests",
 ]
 
-[tool.mypy]
-plugins = "pydantic.mypy"
-
 [tool.ruff]
 fix = true
 extend-exclude = [
@@ -154,7 +141,6 @@ exclude_lines = [
     "raise .*Error",
     "raise .*Exception",
     "warn\\(",
-    "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
     "class .*\\bProtocol\\):",
     "@(abc\\.)?abstractmethod",
