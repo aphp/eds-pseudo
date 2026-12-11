@@ -86,13 +86,13 @@ of [edsnlp](https://aphp.github.io/eds-pseudo/main/inference).
 
 ## Training setup of the public model
 
-The model fine-tunes `doctolib-lab/doctobert-fr-base` (Apache-2.0) on 74,127 synthetic records (2,000,015 words)
-generated from the 396 public templates of `data/templates.jsonl`, with Faker values and the public hospital names of
-`data/replacement-values.jsonl`. It trains for 4,000 updates of 4,000 words (80% complete examples, 20% line views),
-bf16, encoder LR 2e-5, head LR 5e-5, seed 42, and keeps the final checkpoint, as set in its
-[`configs/config.yml`](https://github.com/aphp/eds-pseudo/blob/v1.0.0b1/configs/config.yml). No AP-HP record is used
-for training, but we revised the templates by looking at errors on internal AP-HP data. These scores don't guarantee
-the complete removal of identifying information.
+- Encoder `doctolib-lab/doctobert-fr-base` (Apache-2.0)
+- 71,513 synthetic records (2,000,012 words) generated from the 402 templates of `data/templates.jsonl`, with Faker
+  values and the public hospital names of `data/replacement-values.jsonl`
+- 4,000 updates of 4,000 words (80% complete examples, 20% line views), bf16, encoder LR 2e-5, head LR 5e-5, seed 42,
+  final checkpoint ([`configs/config.yml`](https://github.com/aphp/eds-pseudo/blob/v1.0.0b1/configs/config.yml))
+- No AP-HP record in training, but we revised the templates after reading errors on AP-HP data
+- These scores don't guarantee that every identifying entity is removed
 
 <!-- metrics -->
 
@@ -171,7 +171,7 @@ eds-pseudo prepare-data --config configs/config.yml
 Then, run the training command
 
 ```shell
-python -m edsnlp.train --config configs/config.yml --vars.seed=43
+eds-pseudo train --config configs/config.yml --vars.seed=43
 ```
 
 This will train a model and save it in `artifacts/model-last`. You can evaluate it on the validation set (defaults

@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Add RPPS pattern to the `eds_pseudo.simple_rules` component
-- eds-pseudo can now be installed with pip and provides the `eds-pseudo` command (`prepare-data`, `evaluate`, `stats`, `experiments`, `package` and `infer`), while training now goes through the `python -m edsnlp.train` command of EDS-NLP
+- eds-pseudo can now be installed with pip and provides the `eds-pseudo` command (`prepare-data`, `train`, `evaluate`, `stats`, `experiments`, `package` and `infer`), where `train` runs the training loop of EDS-NLP
 - `data/templates.txt` is replaced by the annotated templates of `data/templates.jsonl`, from which `eds-pseudo prepare-data` generates the synthetic dataset
 - Models are now packaged with a dependency on `eds-pseudo>=1.0.0b1,<2` instead of a copy of the `eds_pseudo` code
 - `eds-pseudo package` now writes the scores of a run folder (`--package.results_dir`) in the model card, as tables and as the `model-index` that Hugging Face shows as evaluation results

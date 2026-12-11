@@ -21,7 +21,7 @@ To (re-)train a model and package it, just run:
 
 ```{: .shell data-md-color-scheme="slate" }
 eds-pseudo prepare-data --config configs/config.yml
-python -m edsnlp.train --config configs/config.yml
+eds-pseudo train --config configs/config.yml
 eds-pseudo evaluate --config configs/config.yml
 eds-pseudo package --config configs/config.yml
 ```
@@ -52,7 +52,7 @@ The results page compares these experiments, on seed 42 unless noted:
 | PDF extraction | `aphp-camembert-aphp`, on the 340 test notes extracted by both pdfbox and edspdf |
 | Presidio | `presidio` (Presidio with the `fr_core_news_lg` model of spaCy, no training) against the general results experiments, on the labels of Presidio |
 
-A run of an experiment and a seed trains with `python -m edsnlp.train` (except `rules`, `public-0.4` and `presidio`), evaluates
+A run of an experiment and a seed trains with `eds-pseudo train` (except `rules`, `public-0.4` and `presidio`), evaluates
 with `eds-pseudo evaluate` and writes its metrics to `artifacts/<experiment>-<seed>`, with the eds-pseudo commit it ran
 in `source-state/source-state.json`. Since model 0.4 holds its own copy of `eds_pseudo` 0.4, which can't share a
 process with eds-pseudo 1.0, `public-0.4` first writes the predictions of the model with `scripts/predict_package.py`,

@@ -30,7 +30,7 @@ and execute the following commands to (re)train the model and package it
 
 ```{: .shell data-md-color-scheme="slate" }
 # Trains the model, and outputs it to artifacts/model-last
-python -m edsnlp.train --config configs/config.yml
+eds-pseudo train --config configs/config.yml
 
 # Evaluates the model, and outputs the results to artifacts
 eds-pseudo evaluate --config configs/config.yml
