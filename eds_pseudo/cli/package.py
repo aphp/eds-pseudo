@@ -20,7 +20,7 @@ def package(
     root_dir: Path = Path("."),
     dist_dir: Path = Path("dist"),
     distributions: List[str] = ["wheel"],
-    code_dependency: str = "eds-pseudo>=1.0.0b1,<2",
+    code_dependency: str = "eds-pseudo>=2.0.0b1,<3",
     code_check: str = "error",
     publish_index: Optional[str] = None,
     isolation: bool = True,

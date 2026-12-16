@@ -90,7 +90,7 @@ of [edsnlp](https://aphp.github.io/eds-pseudo/main/inference).
 - 71,513 synthetic records (2,000,012 words) generated from the 402 templates of `data/templates.jsonl`, with Faker
   values and the public hospital names of `data/replacement-values.jsonl`
 - 4,000 updates of 4,000 words (80% complete examples, 20% line views), bf16, encoder LR 2e-5, head LR 5e-5, seed 42,
-  final checkpoint ([`configs/config.yml`](https://github.com/aphp/eds-pseudo/blob/v1.0.0b1/configs/config.yml))
+  final checkpoint ([`configs/config.yml`](https://github.com/aphp/eds-pseudo/blob/v2.0.0/configs/config.yml))
 - No AP-HP record in training, but we revised the templates after reading errors on AP-HP data
 - These scores don't guarantee that every identifying entity is removed
 
