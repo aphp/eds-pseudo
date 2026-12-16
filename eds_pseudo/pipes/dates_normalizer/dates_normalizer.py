@@ -16,6 +16,8 @@ from .patterns import full_regex, noun_regex, number_regex
 
 JAVA_CHARS = set(string.ascii_letters + "'[]#{}")
 DIGIT_TRANS = str.maketrans(string.digits, "?" * len(string.digits))
+# OCR often reads a 0 as a "O" or a "Û"
+OCR_DIGITS = str.maketrans("ÛO", "00")
 
 
 def remove_overlapping_spans(spans):
@@ -47,32 +49,26 @@ def remove_overlapping_spans(spans):
 @registry.factory.register(
     "eds_pseudo.dates_normalizer",
     requires=["doc.ents", "doc.spans"],
-    assigns=["token._.date", "token._.datetime", "token._.date_format"],
+    assigns=["span._.date", "span._.datetime", "span._.date_format"],
 )
 class DatesNormalizer(BaseComponent):
     """
-    The `eds_pseudo.dates_normalizer` component takes date entities and parses them as
-    dates using various French-specific heuristics (e.g., in an ambiguous case like
-    `01/02/03`, we assume the leftmost digits represent the day, and the rightmost the
-    year).
-
-    This component also extract a closely matching date format, such that a new date
-    replaced and formatted with it, looks approximately like the true one.
+    The `eds_pseudo.dates_normalizer` component, which parses date entities with French heuristics (e.g. in an
+    ambiguous date like `01/02/03`, we read the leftmost number as the day and the rightmost one as the year) into
+    `span._.date` and `span._.datetime`. It also writes in `span._.date_format` a format that prints another date the
+    way the entity is written, e.g. `%d/%m/%Y` for "06/02/1993", so that a replacement date looks like the true one.
 
     Parameters
     ----------
-    nlp: PipelineProtocol
-        The pipeline object
-    name: str = "eds_pseudo.dates_normalizer"
-        The name of the component
-    span_getter: SpanGetterArg
-        The spans to process as dates. Default to spans in `doc.ents` that have the
-        "DATE" label.
-    format: Literal['strftime', 'java']
-        The format syntax to use for the parsed format :
-        - `strftime` looks like '%d %m %Y' and is used in most non-Java languages
-        - `java` looks like 'dd mm yyyy' and is used in Java-related applications like
-          spark. It is also supported by the python `pendulum` library.
+    nlp
+        Pipeline of the component
+    name
+        Name of the component in the pipeline
+    span_getter
+        Spans to parse as dates, by default the `DATE` and `DATE_NAISSANCE` entities of `doc.ents`
+    format
+        Syntax of `span._.date_format`, either `strftime` (e.g. `%d %m %Y`, for most languages but Java) or `java`
+        (e.g. `dd MM yyyy`, for Spark or the `pendulum` library of Python)
     """
 
     def __init__(
@@ -104,35 +100,14 @@ class DatesNormalizer(BaseComponent):
         m = regex.search(full_regex, s)
         if m:
             date = AbsoluteDate(
-                day=int(
-                    m.group("day").replace(" ", "").replace("Û", "0").replace("O", "0")
-                ),
-                month=int(
-                    m.group("month")
-                    .replace(" ", "")
-                    .replace("Û", "0")
-                    .replace("O", "0")
-                ),
-                year=int(
-                    m.group("year").replace(" ", "").replace("Û", "0").replace("O", "0")
-                ),
+                **{k: int(m.group(k).replace(" ", "").translate(OCR_DIGITS)) for k in ("day", "month", "year")}
             )
-            date_offsets = sorted(
-                [
-                    (m.start("day"), m.end("day"), "d"),
-                    (m.start("month"), m.end("month"), "m"),
-                    (m.start("year"), m.end("year"), "y"),
-                ]
-            )
+            date_offsets = sorted((m.start(k), m.end(k), k[0]) for k in ("day", "month", "year"))
             if not m.group("spaced"):
                 date_format = self.extract_format(s, date_offsets)
             else:
                 date_format = "%d/%m/%Y" if self.format == "strftime" else "dd/MM/yyyy"
-                date_format = (
-                    self.escape(s[: date_offsets[0][0]])
-                    + date_format
-                    + self.escape(s[date_offsets[-1][1] :])
-                )
+                date_format = self.escape(s[: date_offsets[0][0]]) + date_format + self.escape(s[date_offsets[-1][1] :])
             return date, date_offsets, date_format
 
         matches = []
@@ -145,13 +120,12 @@ class DatesNormalizer(BaseComponent):
                 value = next(m for m, value in match.groupdict().items() if value)
                 matches.append((match.start(), match.end(), "m", int(value[6:])))
 
-        numbers = list(regex.finditer(number_regex, s))
         in_10_years_2_digits = 10 + datetime.datetime.now().year % 100
-        for match in numbers:
+        for match in regex.finditer(number_regex, s):
             snippet = match.group()
             if not snippet.strip("OÛ"):
                 continue
-            clean_snippet = snippet.replace("Û", "0").replace("O", "0")
+            clean_snippet = snippet.translate(OCR_DIGITS)
             if clean_snippet.isdigit():
                 snippet = clean_snippet
                 value = int(snippet)
@@ -169,7 +143,7 @@ class DatesNormalizer(BaseComponent):
             elif value <= in_10_years_2_digits:
                 # 2 digits like in 33 -> 2033
                 matches.append((match.start(), match.end(), "y", 2000 + value))
-            elif in_10_years_2_digits < value < 100:
+            elif value < 100:
                 # TODO: arbitrate with the above rule
                 matches.append((match.start(), match.end(), "y", 1900 + value))
             elif 1900 <= value <= 2100:
@@ -261,7 +235,8 @@ class DatesNormalizer(BaseComponent):
             forbidden += "d"
             found.remove("d")
 
-        if len(["d" in p for p in pattern]) == 1:
+        # If a single number can still be the day, it is the day
+        if sum("d" in p for p in pattern) == 1:
             pattern = ["d" if "d" in p else p for p in pattern]
 
         # Handle missing day => remove day of week
@@ -309,7 +284,7 @@ class DatesNormalizer(BaseComponent):
         for begin, end, kind in matches:
             date_format += self.escape(s[offset:begin])
             raw_snippet = s[begin:end].replace(" ", "")
-            snippet = raw_snippet.replace("Û", "0").replace("O", "0")
+            snippet = raw_snippet.translate(OCR_DIGITS)
             if kind == "d":
                 if snippet.isdigit() and len(snippet) == 2:
                     date_format += "%d" if strftime else "dd"
@@ -352,16 +327,10 @@ class DatesNormalizer(BaseComponent):
         last_date_offsets = None
         last_span = None
         for span in reversed(spans):
-            span: Span
-            text = span.text
             if last_span and last_span.start - span.end > 3:
                 last_date = last_date_offsets = None
 
-            date, date_offsets, date_format = self.extract_date(
-                text,
-                last_date,
-                last_date_offsets,
-            )
+            date, date_offsets, date_format = self.extract_date(span.text, last_date, last_date_offsets)
             date.doc = doc
             span._.date = date
             span._.datetime = date.to_datetime(doc._.note_datetime)

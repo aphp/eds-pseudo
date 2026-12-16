@@ -2,8 +2,6 @@
 
 
 # Phones
-delimiters = ["", r"\.", r"\-", " "]
-
 phone_pattern = (
     r"("
     r"(?<!\d[ .-]{,3})\b"

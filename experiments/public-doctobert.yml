@@ -1,0 +1,358 @@
+vars:
+  # runs/ is the folder of the AP-HP training project (see docs/reproducibility.md)
+  seed: 42
+  model_dir: ${vars.output_dir + "/model"}
+  # Synthetic notes written by the prepare-data section below, which scripts/experiment.sh runs before training
+  public_train: ${vars.output_dir + "/data/public-train.jsonl"}
+  public_dev: ${vars.output_dir + "/data/public-dev.jsonl"}
+  original_dev: runs/gold-v1/notes/dev.jsonl
+  original_test: runs/gold-v1/notes/test.jsonl
+  original_test_lt_ordo: runs/ablations-v1/original-test-lt-ordo.jsonl
+  original_test_cr_cons: runs/ablations-v1/original-test-cr-cons.jsonl
+  original_test_cr_image: runs/ablations-v1/original-test-cr-image.jsonl
+  original_test_cr_urge: runs/ablations-v1/original-test-cr-urge.jsonl
+  original_test_pdfbox: runs/ablations-v1/original-test-pdfbox.jsonl
+  original_test_edspdf: runs/ablations-v1/original-test-edspdf.jsonl
+  real_short_test_answer_unseen: runs/data-v10/prepared/real-short-test-unseen.jsonl
+  real_short_dev: runs/data-v10/prepared/real-short-dev.jsonl
+  real_short_test: runs/data-v10/prepared/real-short-test.jsonl
+  real_short_population: runs/gold-v1/real-short-population.parquet
+  # Labels that the scores count, all but HOPITAL, which we only annotate to show the model what not to redact
+  scored_labels: [ADRESSE, DATE, DATE_NAISSANCE, IPP, MAIL, NDA, NOM, PRENOM, SECU, TEL, VILLE, ZIP]
+  # Labels of Presidio that our labels fall into, for the `coarse` scores of the comparison with Presidio
+  coarse_labels:
+    NOM: PERSON
+    PRENOM: PERSON
+    ADRESSE: LOCATION
+    VILLE: LOCATION
+    ZIP: LOCATION
+    DATE: DATE_TIME
+    DATE_NAISSANCE: DATE_TIME
+    MAIL: EMAIL_ADDRESS
+    TEL: PHONE_NUMBER
+
+# Synthetic notes of the public model, generated as in configs/config.yml from the templates of eds-pseudo/data
+prepare-data:
+  sources:
+    - path: eds-pseudo/data/templates.jsonl
+      source: public
+      generation:
+        # Each generator gets its weight as share of the generated words, and draws from the templates of its
+        # template kinds
+        generators:
+          - name: note
+            generator: note
+            template_kinds: [note, staff-row, identity-field]
+            weight: 0.585
+            has_entities: true
+            duplicate_line_probability: 0.1
+            extra_newline_weights: [100, 15, 10, 5]
+          - name: identity-field
+            generator: note
+            template_kinds: [identity-field]
+            weight: 0.235
+          - name: unchanged
+            generator: note
+            template_kinds: [note, staff-row, identity-field]
+            weight: 0.12
+            replace: false
+          - name: staff-list
+            generator: list
+            template_kinds: [staff-row]
+            weight: 0.055
+            min_items: 2
+            max_items: 20
+          - name: negative
+            generator: list
+            template_kinds: [negative]
+            weight: 0.005
+            min_items: 1
+            max_items: 8
+        values_path: eds-pseudo/data/replacement-values.jsonl
+        target_words:
+          train: 2000000
+          dev: 100000
+  output_dir: ${vars.output_dir + "/data"}
+  # The 3 seeds of the training share the same synthetic notes
+  seed: 42
+  real_dev_fraction: 0.15
+
+nlp:
+  '@core': pipeline
+  lang: eds
+  components:
+    normalizer:
+      '@factory': eds.normalizer
+    simple_rules:
+      '@factory': eds_pseudo.simple_rules
+      pattern_keys: [TEL, MAIL, SECU]
+      span_setter: pseudo-rb
+    addresses:
+      '@factory': eds_pseudo.addresses
+      span_setter: pseudo-rb
+    context:
+      '@factory': eds_pseudo.context
+      span_setter: pseudo-rb
+    ner:
+      '@factory': eds.ner_crf
+      mode: independent
+      # We decode each doc with the CRF, which keeps the BIOUL tags of a span consistent
+      window: 0
+      target_span_getter: pseudo-ml
+      span_setter: pseudo-ml
+      embedding:
+        '@factory': eds.text_cnn
+        kernel_sizes: [3]
+        embedding:
+          '@factory': eds.transformer
+          model: doctolib-lab/doctobert-fr-base
+          new_tokens:
+            - ['(?:\n\s*)*\n', '⏎']
+    merge:
+      '@factory': eds_pseudo.merge
+      span_setter: [ents, pseudo-hybrid, '*']
+    clean:
+      '@factory': eds_pseudo.clean
+      span_getter: [ents, pseudo-hybrid, pseudo-rb, pseudo-ml]
+    dates_normalizer:
+      '@factory': eds_pseudo.dates_normalizer
+
+public_train:
+  '@readers': json
+  path: ${vars.public_train}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+public_line_views:
+  '@readers': json
+  path: ${vars.public_train}
+  converter:
+    - '@factory': eds_pseudo.dict2doc
+      span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+    - '@factory': eds.split
+      regex: '\n+'
+      span_getter: pseudo-ml
+
+public_dev:
+  '@readers': json
+  path: ${vars.public_dev}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+original_dev:
+  '@readers': json
+  path: ${vars.original_dev}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+real_short_dev:
+  '@readers': json
+  path: ${vars.real_short_dev}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+original_test:
+  '@readers': json
+  path: ${vars.original_test}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+original_test_lt_ordo:
+  '@readers': json
+  path: ${vars.original_test_lt_ordo}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+original_test_cr_cons:
+  '@readers': json
+  path: ${vars.original_test_cr_cons}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+original_test_cr_image:
+  '@readers': json
+  path: ${vars.original_test_cr_image}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+original_test_cr_urge:
+  '@readers': json
+  path: ${vars.original_test_cr_urge}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+original_test_pdfbox:
+  '@readers': json
+  path: ${vars.original_test_pdfbox}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+original_test_edspdf:
+  '@readers': json
+  path: ${vars.original_test_edspdf}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+real_short_test_answer_unseen:
+  '@readers': json
+  path: ${vars.real_short_test_answer_unseen}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+real_short_test:
+  '@readers': json
+  path: ${vars.real_short_test}
+  converter:
+    '@factory': eds_pseudo.dict2doc
+    span_setter: [pseudo-ml, pseudo-rb, pseudo-hybrid]
+
+scorer:
+  exact:
+    '@metrics': eds.ner_exact
+    span_getter:
+      pseudo-ml: ${vars.scored_labels}
+  token:
+    '@metrics': eds.ner_token
+    span_getter:
+      pseudo-ml: ${vars.scored_labels}
+  overlap:
+    '@metrics': eds.ner_overlap
+    span_getter:
+      pseudo-ml: ${vars.scored_labels}
+
+final_scorer:
+  batch_size: 32 docs
+  autocast: bf16
+  final:
+    '@metrics': eds_pseudo.final
+    span_getter:
+      pseudo-hybrid: ${vars.scored_labels}
+  final-ml:
+    '@metrics': eds_pseudo.final
+    span_getter:
+      pseudo-ml: ${vars.scored_labels}
+  coarse:
+    '@metrics': eds_pseudo.coarse
+    span_getter: [pseudo-hybrid]
+    labels: ${vars.coarse_labels}
+  coarse-ml:
+    '@metrics': eds_pseudo.coarse
+    span_getter: [pseudo-ml]
+    labels: ${vars.coarse_labels}
+
+real_short_test_scorer:
+  batch_size: 32 docs
+  autocast: bf16
+  speed: false
+  final:
+    '@metrics': eds_pseudo.final
+    span_getter:
+      pseudo-hybrid: ${vars.scored_labels}
+    population_path: ${vars.real_short_population}
+  final-ml:
+    '@metrics': eds_pseudo.final
+    span_getter:
+      pseudo-ml: ${vars.scored_labels}
+    population_path: ${vars.real_short_population}
+
+optimizer:
+  '@core': optimizer
+  optim: adamw
+  module: ${nlp}
+  groups:
+    # DoctoBERT weights warm up from 0 then decay linearly
+    - selector: "ner[.]embedding[.]embedding"
+      lr:
+        '@schedules': linear
+        max_value: 0.00002
+        warmup_rate: 0.1
+    # Every other parameter of the NER head
+    - selector: ".*"
+      lr:
+        '@schedules': linear
+        start_value: 0.00005
+        max_value: 0.00005
+        warmup_rate: 0.1
+  total_steps: ${train.max_steps}
+
+train:
+  nlp: ${nlp}
+  train_data:
+    - data: ${public_train}
+      shuffle: dataset
+      batch_size: 3200 words
+      sub_batch_size: 3200 words
+      pipe_names: [ner]
+    - data: ${public_line_views}
+      shuffle: dataset
+      batch_size: 800 words
+      sub_batch_size: 800 words
+      pipe_names: [ner]
+  val_data:
+    - ${public_dev}
+  scorer: ${scorer}
+  seed: ${vars.seed}
+  max_steps: 4000
+  validation_interval: 1000
+  checkpoint_interval: 4000
+  mixed_precision: bf16
+  optimizer: ${optimizer}
+  output_dir: ${vars.output_dir}
+  output_model_dir: ${vars.model_dir}
+  logger: [rich, json]
+
+evaluate:
+  nlp:
+    '@core': load
+    model: ${vars.model_dir}
+  device: cuda
+  evaluations:
+    public-dev:
+      data: ${public_dev}
+      scorer: ${final_scorer}
+    original-dev:
+      data: ${original_dev}
+      scorer: ${final_scorer}
+    original-test:
+      data: ${original_test}
+      scorer: ${final_scorer}
+    real-short-dev:
+      data: ${real_short_dev}
+      scorer: ${final_scorer}
+    real-short-test:
+      data: ${real_short_test}
+      scorer: ${real_short_test_scorer}
+    test-lt-ordo:
+      data: ${original_test_lt_ordo}
+      scorer: ${final_scorer}
+    test-cr-cons:
+      data: ${original_test_cr_cons}
+      scorer: ${final_scorer}
+    test-cr-image:
+      data: ${original_test_cr_image}
+      scorer: ${final_scorer}
+    test-cr-urge:
+      data: ${original_test_cr_urge}
+      scorer: ${final_scorer}
+    test-pdfbox:
+      data: ${original_test_pdfbox}
+      scorer: ${final_scorer}
+    test-edspdf:
+      data: ${original_test_edspdf}
+      scorer: ${final_scorer}
+    real-short-answer-unseen:
+      data: ${real_short_test_answer_unseen}
+      scorer: ${final_scorer}
+  output_dir: ${vars.output_dir}

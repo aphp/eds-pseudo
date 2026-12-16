@@ -24,17 +24,11 @@ street_patterns_base = [
     "square",
 ]
 street_patterns = [
-    p.title().replace("(?I:", "(?i:").replace(r"\B", r"\b")
-    for p in street_patterns_base
+    p.title().replace("(?I:", "(?i:").replace(r"\B", r"\b") for p in street_patterns_base
 ] + street_patterns_base
-street_patterns_upper = [
-    pat.upper().replace("(?I:", "(?i:").replace(r"\B", r"\b")
-    for pat in street_patterns_base
-]
+street_patterns_upper = [pat.upper().replace("(?I:", "(?i:").replace(r"\B", r"\b") for pat in street_patterns_base]
 street_name_piece = r"(?:(?:(?P<STREET_PIECE>[A-Z][A-Za-zéèà]{1,})|(?P<LOWER_STREET_PIECE>[a-zéèà]{2,})|de|du|la|a|à|le|les|des|DE|DU|LA|LE|LES|DES|D|L|d|l)\b|d'|D')"
-street_name_piece_upper = (
-    r"(?:(?:(?P<STREET_PIECE>[A-Z][A-Z]+)|[A-Z]\.|DE|DU|LA|LE|LES|DES|D|L)\b|D')"
-)
+street_name_piece_upper = r"(?:(?:(?P<STREET_PIECE>[A-Z][A-Z]+)|[A-Z]\.|DE|DU|LA|LE|LES|DES|D|L)\b|D')"
 city_name = r"(?P<VILLE>(?:(?:[A-Z][A-Z]+|sur|en|Paris)[-]?)+(?<![-])(?:[ ]*(?i:CEDEX)[ ]*\d{{2}})?)\b"
 city_name_with_spaces = r"(?P<VILLE>(?:(?:[A-Z][A-Z]+|sur|en|Paris)[- ]?)+(?<![- ])(?:[ ]*(?i:CEDEX)[ ]*\d{{2}})?)\b"
 address_patterns = [
@@ -45,10 +39,10 @@ address_patterns = [
 (
         (?i:(?<![:])\b(?:(?P<NUMERO>[0-9]\d*)[,]?(?:\s*(?:bis|a|b|ter))?[ ]+)?)
         (?:
-            \b(?P<UPPER_STREET>(?:{'|'.join( street_patterns_upper)})\b[ ]+)
+            \b(?P<UPPER_STREET>(?:{"|".join(street_patterns_upper)})\b[ ]+)
             \b(?:{street_name_piece_upper}[ -]*)*{street_name_piece_upper}
         |
-            \b(?:{'|'.join(street_patterns)})\b[ -]+
+            \b(?:{"|".join(street_patterns)})\b[ -]+
             \b(?:{street_name_piece}[ -]*)*{street_name_piece}
         )
     |
@@ -70,7 +64,7 @@ address_patterns = [
 (
         (?i:(?<![:])\b(?:(?P<NUMERO>[0-9]\d*)[,]?(?:\s*(?:bis|a|b|ter))?[ ]+)?)
         (?:
-            \b(?:(?:{'|'.join(street_patterns+street_patterns_upper)})\b[ -]+)
+            \b(?:(?:{"|".join(street_patterns + street_patterns_upper)})\b[ -]+)
             \b(?:(?:[1-9A-Za-z]+)[ -,]*\n?)*(?:[1-9A-Za-z]+)
         )
         (?P<REGEX_2>)
